@@ -1,0 +1,172 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  PROCUREMENT_OFFICER
+  MANAGER
+  VENDOR
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  name          String
+  role          Role      @default(PROCUREMENT_OFFICER)
+  vendor        Vendor?   @relation(fields: [vendorId], references: [id])
+  vendorId      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  rfqs          RFQ[]     @relation("CreatedBy")
+  approvedPOs   PurchaseOrder[] @relation("ApprovedBy")
+  auditLogs     AuditLog[]
+  notifications Notification[]
+}
+
+model Vendor {
+  id              String    @id @default(uuid())
+  name            String
+  contactEmail    String    @unique
+  address         String?
+  status          String    @default("ACTIVE") // ACTIVE, INACTIVE, BLACKLISTED
+  performanceScore Float     @default(0.0)
+  ranking         Int?
+  users           User[]
+  quotations      Quotation[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+enum RFQStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  CANCELLED
+}
+
+model RFQ {
+  id          String      @id @default(uuid())
+  title       String
+  description String
+  deadline    DateTime
+  status      RFQStatus   @default(DRAFT)
+  createdBy   User        @relation("CreatedBy", fields: [createdById], references: [id])
+  createdById String
+  items       RFQItem[]
+  quotations  Quotation[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model RFQItem {
+  id          String   @id @default(uuid())
+  rfq         RFQ      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  rfqId       String
+  description String
+  quantity Float
+  unit        String   @default("Units")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+enum QuotationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+}
+
+model Quotation {
+  id            String          @id @default(uuid())
+  rfq           RFQ             @relation(fields: [rfqId], references: [id])
+  rfqId         String
+  vendor        Vendor          @relation(fields: [vendorId], references: [id])
+  vendorId      String
+  totalPrice Float
+  deliveryDate  DateTime
+  status        QuotationStatus @default(SUBMITTED)
+  items         QuotationItem[]
+  purchaseOrder PurchaseOrder?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model QuotationItem {
+  id          String    @id @default(uuid())
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  quotationId String
+  description String
+  quantity Float
+  unitPrice Float
+  totalPrice Float
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+enum POStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+model PurchaseOrder {
+  id            String    @id @default(uuid())
+  poNumber      String    @unique
+  quotation     Quotation @relation(fields: [quotationId], references: [id])
+  quotationId   String    @unique
+  totalAmount Float
+  status        POStatus  @default(PENDING)
+  approvedBy    User?     @relation("ApprovedBy", fields: [approvedById], references: [id])
+  approvedById  String?
+  invoices      Invoice[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+model Invoice {
+  id             String        @id @default(uuid())
+  invoiceNumber  String        @unique
+  purchaseOrder  PurchaseOrder @relation(fields: [poId], references: [id])
+  poId           String
+  amount Float
+  status         InvoiceStatus @default(PENDING)
+  dueDate        DateTime
+  paymentDate    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  user       User?    @relation(fields: [userId], references: [id])
+  userId     String?
+  action     String
+  targetType String
+  targetId   String?
+  details    Json?
+  timestamp  DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  timestamp DateTime @default(now())
+}
